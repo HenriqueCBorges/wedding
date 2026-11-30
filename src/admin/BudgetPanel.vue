@@ -188,13 +188,13 @@ const waLink = (tel) => {
             <article class="card bp-kpi rise" style="--i: 0">
               <span class="bp-ic accent"><PiggyBank :size="18" /></span>
               <span class="bp-kpi-label">Orçamento previsto</span>
-              <strong class="serif">{{ sum.teto ? brl(sum.teto) : '—' }}</strong>
+              <strong class="bp-money">{{ sum.teto ? brl(sum.teto) : '—' }}</strong>
               <button class="bp-link" type="button" @click="openPlan">{{ sum.teto ? 'Ajustar' : 'Definir teto' }}</button>
             </article>
             <article class="card bp-kpi rise" style="--i: 1">
               <span class="bp-ic gold"><Handshake :size="18" /></span>
               <span class="bp-kpi-label">Contratado</span>
-              <strong class="serif">{{ brl(sum.contracted) }}</strong>
+              <strong class="bp-money">{{ brl(sum.contracted) }}</strong>
               <small :class="{ bad: sum.teto && sum.contracted > sum.teto }">
                 <template v-if="sum.teto">{{ pctOf(sum.contracted, sum.teto) }}% do previsto</template>
                 <template v-else>{{ suppliers.filter((s) => s.status === 'contratado').length }} fornecedores</template>
@@ -203,13 +203,13 @@ const waLink = (tel) => {
             <article class="card bp-kpi rise" style="--i: 2">
               <span class="bp-ic paid"><CircleCheck :size="18" /></span>
               <span class="bp-kpi-label">Já pago</span>
-              <strong class="serif">{{ brl(sum.paid) }}</strong>
+              <strong class="bp-money">{{ brl(sum.paid) }}</strong>
               <small>{{ pctOf(sum.paid, sum.contracted) }}% do contratado</small>
             </article>
             <article class="card bp-kpi rise" style="--i: 3">
               <span class="bp-ic due"><Hourglass :size="18" /></span>
               <span class="bp-kpi-label">Falta pagar</span>
-              <strong class="serif">{{ brl(sum.remaining) }}</strong>
+              <strong class="bp-money">{{ brl(sum.remaining) }}</strong>
               <small>{{ brl(sum.soonValue) }} nos próximos 30 dias</small>
             </article>
           </div>
@@ -432,7 +432,7 @@ const waLink = (tel) => {
                 <small>{{ p.descricao || 'Parcela' }}<template v-if="p.forma"> · {{ p.forma }}</template></small>
               </div>
               <span :class="['bp-due', { bad: !p.pago && p.vencimento < t }]">{{ dueText(p) }}</span>
-              <b class="serif">{{ brl(p.valor) }}</b>
+              <b class="bp-money">{{ brl(p.valor) }}</b>
             </li>
           </ul>
         </div>
@@ -489,18 +489,27 @@ const waLink = (tel) => {
   align-content: start;
   padding: 18px;
 }
-.bp-kpi strong {
-  font-size: 1.75rem;
-  line-height: 1.15;
+/* valores em sans, mais legíveis que o serifado fino */
+.bp-money {
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.bp-kpi strong {
+  margin: 2px 0 1px;
+  font-size: 1.6rem;
+  line-height: 1.2;
 }
 .bp-kpi-label {
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 500;
   color: var(--soft);
 }
 .bp-kpi small {
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 12.5px;
+  color: var(--soft);
 }
 .bad {
   color: var(--no) !important;
@@ -1052,8 +1061,8 @@ i.livre {
 }
 .bp-pay b {
   min-width: 110px;
-  font-size: 1.1rem;
-  font-weight: 400;
+  font-size: 1rem;
+  font-weight: 600;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -1089,7 +1098,7 @@ i.livre {
 }
 @media (max-width: 680px) {
   .bp-kpi strong {
-    font-size: 1.35rem;
+    font-size: 1.25rem;
   }
   .bp-sup-head {
     grid-template-columns: 1fr auto;
