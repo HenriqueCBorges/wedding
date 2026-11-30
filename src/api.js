@@ -250,11 +250,75 @@ export async function exportBackup() {
     const s = await fs.getDoc(fs.doc(d, path, id));
     return s.exists() ? plain(s.data()) : null;
   };
-  const [convites, presentes, mesas, site] = await Promise.all([
+  const [convites, presentes, mesas, site, fornecedores, orcamento] = await Promise.all([
     all('convites'),
     all('presentes'),
     one('admin', 'mesas'),
     one('config', 'site'),
+    all('fornecedores'),
+    one('admin', 'orcamento'),
   ]);
-  return { geradoEm: new Date().toISOString(), convites, presentes, mesas, config: site };
+  return { geradoEm: new Date().toISOString(), convites, presentes, mesas, config: site, fornecedores, orcamento };
+}
+
+/* ---------- Orçamento: fornecedores, evolução dos valores e parcelas ---------- */
+// Datas guardadas como texto 'AAAA-MM-DD' (dia de calendário, sem fuso).
+const money = (v) => Math.max(0, Math.round(Number(v || 0) * 100) / 100);
+const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+export async function watchSuppliers(callback, onError) {
+  const { db: d, fs } = await db();
+  return fs.onSnapshot(
+    fs.collection(d, 'fornecedores'),
+    (snap) => callback(snap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))),
+    onError,
+  );
+}
+export async function saveSupplier(s) {
+  const { db: d, fs } = await db();
+  const data = {
+    nome: String(s.nome || '').trim(),
+    categoria: String(s.categoria || '').trim(),
+    status: ['orcando', 'contratado', 'descartado'].includes(s.status) ? s.status : 'orcando',
+    contato: String(s.contato || '').trim(),
+    telefone: String(s.telefone || '').trim(),
+    obs: String(s.obs || '').trim(),
+    // cada valor proposto/negociado, em ordem: o último é o valor atual
+    valores: (s.valores || [])
+      .filter((v) => Number(v.valor) > 0)
+      .map((v) => ({ valor: money(v.valor), data: day(v.data), nota: String(v.nota || '').trim() })),
+    parcelas: (s.parcelas || [])
+      .filter((p) => Number(p.valor) > 0)
+      .map((p) => ({
+        id: String(p.id || Math.random().toString(36).slice(2, 9)),
+        descricao: String(p.descricao || '').trim(),
+        valor: money(p.valor),
+        vencimento: day(p.vencimento),
+        pago: !!p.pago,
+        pagoEm: p.pago ? day(p.pagoEm) : '',
+        forma: String(p.forma || '').trim(),
+      })),
+    atualizadoEm: fs.serverTimestamp(),
+  };
+  if (s.id) await fs.setDoc(fs.doc(d, 'fornecedores', s.id), data);
+  else await fs.addDoc(fs.collection(d, 'fornecedores'), data);
+}
+export async function setInstallmentPaid(supplier, parcelaId, pago, pagoEm) {
+  const { db: d, fs } = await db();
+  const parcelas = supplier.parcelas.map((p) => (p.id === parcelaId ? { ...p, pago, pagoEm: pago ? pagoEm : '' } : p));
+  await fs.updateDoc(fs.doc(d, 'fornecedores', supplier.id), { parcelas, atualizadoEm: fs.serverTimestamp() });
+}
+export async function deleteSupplier(id) {
+  const { db: d, fs } = await db();
+  await fs.deleteDoc(fs.doc(d, 'fornecedores', id));
+}
+// teto geral e previsto por categoria
+export async function watchBudget(callback) {
+  const { db: d, fs } = await db();
+  return fs.onSnapshot(fs.doc(d, 'admin', 'orcamento'), (snap) => callback(snap.exists() ? snap.data() : {}), () => callback({}));
+}
+export async function saveBudget(budget) {
+  const { db: d, fs } = await db();
+  const previsto = {};
+  for (const [k, v] of Object.entries(budget.previsto || {})) if (k.trim() && Number(v) > 0) previsto[k.trim()] = money(v);
+  await fs.setDoc(fs.doc(d, 'admin', 'orcamento'), { teto: money(budget.teto), previsto });
 }

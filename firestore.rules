@@ -40,5 +40,9 @@ service cloud.firestore {
     match /presentes/{id} {
       allow read, write: if isAdmin();
     }
+    // orçamento do casamento: fornecedores, valores negociados e parcelas
+    match /fornecedores/{id} {
+      allow read, write: if isAdmin();
+    }
   }
 }

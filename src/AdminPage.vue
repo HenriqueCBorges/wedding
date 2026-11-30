@@ -2,14 +2,15 @@
 // Painel dos noivos (#/admin): login, navegação e dados em tempo real.
 // Cada seção fica em src/admin/*.vue.
 import { ref, computed, onMounted, onUnmounted, provide } from 'vue';
-import { LayoutDashboard, Users, Armchair, Gift, LogOut, ExternalLink, Check, AlertCircle } from 'lucide-vue-next';
-import { login, logout, watchUser, emailToUser, watchInvites, getSiteConfig, watchTables, watchGifts } from './api.js';
+import { LayoutDashboard, Users, Armchair, Gift, Wallet, LogOut, ExternalLink, Check, AlertCircle } from 'lucide-vue-next';
+import { login, logout, watchUser, emailToUser, watchInvites, getSiteConfig, watchTables, watchGifts, watchSuppliers, watchBudget } from './api.js';
 import { flattenGuests } from './admin/seating.js';
 import OverviewPanel from './admin/OverviewPanel.vue';
 import GuestsPanel from './admin/GuestsPanel.vue';
 import SeatingPanel from './admin/SeatingPanel.vue';
 import ImportPanel from './admin/ImportPanel.vue';
 import GiftsReceivedPanel from './admin/GiftsReceivedPanel.vue';
+import BudgetPanel from './admin/BudgetPanel.vue';
 import './admin/admin.css';
 
 /* ---------- Sessão ---------- */
@@ -21,6 +22,8 @@ let stopUser = null;
 let stopInvites = null;
 let stopTables = null;
 let stopGifts = null;
+let stopSuppliers = null;
+let stopBudget = null;
 
 async function doLogin() {
   loginBusy.value = true;
@@ -45,7 +48,9 @@ async function doLogout() {
   stopInvites?.();
   stopTables?.();
   stopGifts?.();
-  stopInvites = stopTables = stopGifts = null;
+  stopSuppliers?.();
+  stopBudget?.();
+  stopInvites = stopTables = stopGifts = stopSuppliers = stopBudget = null;
   await logout();
 }
 
@@ -56,6 +61,8 @@ const loadError = ref('');
 const config = ref({});
 const tables = ref({}); // nomes e cadeiras das mesas
 const gifts = ref([]); // presentes recebidos
+const suppliers = ref([]); // orçamento: fornecedores e parcelas
+const budget = ref({}); // orçamento previsto (teto e por categoria)
 const guests = computed(() => flattenGuests(invites.value));
 
 function subscribe() {
@@ -81,6 +88,13 @@ function subscribe() {
     (list) => (gifts.value = list),
     () => (gifts.value = []),
   ).then((stop) => (stopGifts = stop));
+  stopSuppliers?.();
+  watchSuppliers(
+    (list) => (suppliers.value = list),
+    () => (suppliers.value = []),
+  ).then((stop) => (stopSuppliers = stop));
+  stopBudget?.();
+  watchBudget((b) => (budget.value = b || {})).then((stop) => (stopBudget = stop));
 }
 async function reloadConfig() {
   try {
@@ -107,6 +121,8 @@ onUnmounted(() => {
   stopInvites?.();
   stopTables?.();
   stopGifts?.();
+  stopSuppliers?.();
+  stopBudget?.();
 });
 
 /* ---------- Avisos (toasts) ---------- */
@@ -125,6 +141,7 @@ const sections = [
   { id: 'convidados', label: 'Convidados', icon: Users },
   { id: 'mesas', label: 'Mesas', icon: Armchair },
   { id: 'presentes', label: 'Presentes', icon: Gift },
+  { id: 'orcamento', label: 'Orçamento', icon: Wallet },
 ];
 // seções acessadas por botões dentro de outras (não aparecem no menu)
 const titles = { importar: 'Importar' };
@@ -153,7 +170,7 @@ provide('go', go);
         </div>
         <p class="eyebrow">Área dos noivos</p>
         <h1>Bem-vindos</h1>
-        <p class="muted">Entre para acompanhar convidados, mesas e presentes.</p>
+        <p class="muted">Entre para acompanhar convidados, mesas, presentes e orçamento.</p>
         <label class="field">
           Usuário
           <input v-model.trim="form.user" autocomplete="username" required autocapitalize="none" spellcheck="false" placeholder="ex.: henrique.carvalho" />
@@ -225,6 +242,7 @@ provide('go', go);
           <GuestsPanel v-else-if="section === 'convidados'" key="convidados" :invites="invites" :guests="guests" :tables="tables" :config="config" @config-saved="reloadConfig" />
           <SeatingPanel v-else-if="section === 'mesas'" key="mesas" :invites="invites" :guests="guests" :tables="tables" />
           <ImportPanel v-else-if="section === 'importar'" key="importar" :invites="invites" />
+          <BudgetPanel v-else-if="section === 'orcamento'" key="orcamento" :suppliers="suppliers" :budget="budget" />
           <GiftsReceivedPanel v-else key="presentes" :gifts="gifts" :config="config" @config-saved="reloadConfig" />
         </Transition>
       </main>
@@ -572,7 +590,7 @@ provide('go', go);
     bottom: calc(10px + env(safe-area-inset-bottom));
     z-index: 30;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 6px;
     border: 1px solid var(--line-2);
     border-radius: 20px;
@@ -589,7 +607,7 @@ provide('go', go);
     border-radius: 14px;
     background: transparent;
     color: var(--muted);
-    font-size: 10.5px;
+    font-size: 10px;
     transition:
       color 0.25s,
       background 0.25s;
