@@ -6,7 +6,7 @@ import {
   Plus, Search, Download, Pencil, Trash2, X, Wallet, Handshake, CircleCheck, Hourglass, AlertTriangle,
   CalendarClock, ChevronDown, TrendingDown, TrendingUp, Phone, Settings2, PiggyBank,
 } from 'lucide-vue-next';
-import { deleteSupplier, setInstallmentPaid, saveBudget } from '../api.js';
+import { deleteSupplier, setInstallmentPaid, setInstallmentsPaid, saveBudget } from '../api.js';
 import { strip } from './seating.js';
 import {
   STATUS, CATEGORIES, brl, fmtDay, today, summarize, installments, monthlySeries, byCategory, currentValue,
@@ -53,6 +53,28 @@ function toggle(id) {
   set.has(id) ? set.delete(id) : set.add(id);
   open.value = set;
 }
+/* ---------- Cálculo com o que for selecionado ---------- */
+// fornecedores: soma valores atuais, pagos, o que falta e a variação desde o primeiro orçamento
+const selSup = ref(new Set());
+function toggleSel(set, key) {
+  const next = new Set(set.value);
+  next.has(key) ? next.delete(key) : next.add(key);
+  set.value = next;
+}
+const toggleSup = (id) => toggleSel(selSup, id);
+const pickedSup = computed(() => props.suppliers.filter((s) => selSup.value.has(s.id)));
+const supCalc = computed(() => {
+  const list = pickedSup.value;
+  const atual = list.reduce((n, s) => n + currentValue(s), 0);
+  const primeiro = list.reduce((n, s) => n + (firstValue(s) || currentValue(s)), 0);
+  const pago = list.reduce((n, s) => n + paidOf(s), 0);
+  return { n: list.length, atual, primeiro, pago, falta: Math.max(0, atual - pago), variacao: atual - primeiro };
+});
+const allVisibleSelected = computed(() => visible.value.length > 0 && visible.value.every((s) => selSup.value.has(s.id)));
+function selectAllVisible() {
+  selSup.value = allVisibleSelected.value ? new Set() : new Set(visible.value.map((s) => s.id));
+}
+
 const editing = ref(null); // null fechado | {} novo | fornecedor
 async function remove(s) {
   if (!window.confirm(`Excluir "${s.nome}" e todas as parcelas registradas?`)) return;
@@ -90,6 +112,51 @@ const groups = computed(() => {
     });
   return out;
 });
+// parcelas: soma o que for marcado (ex.: "quanto sai este mês desses três?")
+const selPay = ref(new Set());
+const payKey = (p) => `${p.supplier.id}:${p.id}`;
+const togglePay = (key) => toggleSel(selPay, key);
+const shownInst = computed(() => groups.value.flatMap((g) => g.items));
+const pickedPay = computed(() => allInst.value.filter((p) => selPay.value.has(payKey(p))));
+const payCalc = computed(() => {
+  const list = pickedPay.value;
+  const total = list.reduce((n, p) => n + p.valor, 0);
+  const pagas = list.filter((p) => p.pago).reduce((n, p) => n + p.valor, 0);
+  return { n: list.length, total, pagas, aPagar: total - pagas, abertas: list.filter((p) => !p.pago).length };
+});
+const allPaySelected = computed(() => shownInst.value.length > 0 && shownInst.value.every((p) => selPay.value.has(payKey(p))));
+function selectAllPay() {
+  selPay.value = allPaySelected.value ? new Set() : new Set(shownInst.value.map(payKey));
+}
+function selectGroup(g) {
+  const keys = g.items.map(payKey);
+  const all = keys.every((k) => selPay.value.has(k));
+  const next = new Set(selPay.value);
+  keys.forEach((k) => (all ? next.delete(k) : next.add(k)));
+  selPay.value = next;
+}
+const bulkBusy = ref(false);
+async function markSelectedPaid() {
+  const open = pickedPay.value.filter((p) => !p.pago);
+  if (!open.length) return;
+  if (!window.confirm(`Marcar ${open.length} parcela(s), somando ${brl(payCalc.value.aPagar)}, como pagas hoje?`)) return;
+  bulkBusy.value = true;
+  try {
+    const bySupplier = new Map();
+    for (const p of open) {
+      if (!bySupplier.has(p.supplier.id)) bySupplier.set(p.supplier.id, { supplier: p.supplier, ids: [] });
+      bySupplier.get(p.supplier.id).ids.push(p.id);
+    }
+    await Promise.all([...bySupplier.values()].map(({ supplier, ids }) => setInstallmentsPaid(supplier, ids, true, today())));
+    toast(`${open.length} parcela(s) marcadas como pagas`);
+    selPay.value = new Set();
+  } catch {
+    toast('Não foi possível atualizar', 'err');
+  } finally {
+    bulkBusy.value = false;
+  }
+}
+
 const busyPay = ref('');
 async function markPaid(p, pago) {
   busyPay.value = p.id;
@@ -157,7 +224,7 @@ const waLink = (tel) => {
 </script>
 
 <template>
-  <section class="bp">
+  <section :class="['bp', { 'has-calc': (tab === 'fornecedores' && supCalc.n) || (tab === 'pagamentos' && payCalc.n) }]">
     <div class="section-head">
       <div>
         <p class="eyebrow">Fornecedores e pagamentos</p>
@@ -320,13 +387,26 @@ const waLink = (tel) => {
           <button class="b" type="button" @click="exportCsv"><Download :size="15" /> Exportar</button>
           <button class="b gold" type="button" @click="editing = {}"><Plus :size="15" /> Novo fornecedor</button>
         </div>
+        <p v-if="visible.length" class="bp-sel-hint muted">
+          Marque os fornecedores para somar.
+          <button class="bp-link" type="button" @click="selectAllVisible">{{ allVisibleSelected ? 'Desmarcar todos' : 'Marcar todos da lista' }}</button>
+        </p>
 
         <div v-if="!visible.length" class="empty">
           <Handshake :size="26" />
           <p>{{ suppliers.length ? 'Nenhum fornecedor com esse filtro.' : 'Nenhum fornecedor cadastrado ainda.' }}</p>
         </div>
         <ul v-else class="bp-list">
-          <li v-for="(s, i) in visible" :key="s.id" :class="['card bp-sup rise', s.status, { open: open.has(s.id) }]" :style="{ '--i': Math.min(i, 12) }">
+          <li
+            v-for="(s, i) in visible"
+            :key="s.id"
+            :class="['card bp-sup rise', s.status, { open: open.has(s.id), picked: selSup.has(s.id) }]"
+            :style="{ '--i': Math.min(i, 12) }"
+          >
+            <div class="bp-sup-row">
+            <label class="bp-sel" :title="selSup.has(s.id) ? 'Tirar do cálculo' : 'Incluir no cálculo'">
+              <input type="checkbox" :checked="selSup.has(s.id)" :aria-label="`Incluir ${s.nome} no cálculo`" @change="toggleSup(s.id)" />
+            </label>
             <button class="bp-sup-head" type="button" :aria-expanded="open.has(s.id)" @click="toggle(s.id)">
               <div class="bp-sup-main">
                 <strong>{{ s.nome }}</strong>
@@ -346,6 +426,7 @@ const waLink = (tel) => {
               </div>
               <ChevronDown :size="16" class="bp-chev" />
             </button>
+            </div>
 
             <div v-if="open.has(s.id)" class="bp-sup-body">
               <div class="bp-sup-cols">
@@ -404,7 +485,10 @@ const waLink = (tel) => {
             <button :class="{ on: payFilter === 'pagas' }" @click="payFilter = 'pagas'">Pagas</button>
             <button :class="{ on: payFilter === 'todas' }" @click="payFilter = 'todas'">Todas</button>
           </div>
-          <span class="muted bp-tool-note">Toque no círculo para marcar como pago hoje.</span>
+          <span class="muted bp-tool-note">
+            Círculo: marca como pago hoje. Quadrado: inclui no cálculo.
+            <button class="bp-link" type="button" @click="selectAllPay">{{ allPaySelected ? 'Desmarcar todas' : 'Marcar todas da lista' }}</button>
+          </span>
         </div>
         <div v-if="!groups.length || !groups.some((g) => g.items.length)" class="empty">
           <CalendarClock :size="26" />
@@ -413,10 +497,23 @@ const waLink = (tel) => {
         <div v-for="g in groups" v-else :key="g.key" class="bp-group">
           <h3 :class="{ late: g.late }">
             <AlertTriangle v-if="g.late" :size="14" /> {{ g.title }}
+            <button class="bp-link bp-group-sel" type="button" @click="selectGroup(g)">somar o mês</button>
             <small>{{ brl(g.items.reduce((n, p) => n + p.valor, 0)) }}</small>
           </h3>
           <ul class="bp-pay">
-            <li v-for="p in g.items" :key="p.supplier.id + p.id" :class="['card', { paid: p.pago, late: !p.pago && p.vencimento < t }]">
+            <li
+              v-for="p in g.items"
+              :key="p.supplier.id + p.id"
+              :class="['card', { paid: p.pago, late: !p.pago && p.vencimento < t, picked: selPay.has(payKey(p)) }]"
+            >
+              <label class="bp-sel" :title="selPay.has(payKey(p)) ? 'Tirar do cálculo' : 'Incluir no cálculo'">
+                <input
+                  type="checkbox"
+                  :checked="selPay.has(payKey(p))"
+                  :aria-label="`Incluir ${p.supplier.nome}, ${p.descricao || 'parcela'}, no cálculo`"
+                  @change="togglePay(payKey(p))"
+                />
+              </label>
               <button
                 type="button"
                 class="bp-check"
@@ -437,6 +534,42 @@ const waLink = (tel) => {
           </ul>
         </div>
       </div>
+    </Transition>
+
+    <!-- Totais do que foi selecionado -->
+    <Transition name="bp-calc">
+      <aside v-if="tab === 'fornecedores' && supCalc.n" class="bp-calc" aria-live="polite">
+        <div class="bp-calc-head">
+          <strong>{{ supCalc.n }} fornecedor{{ supCalc.n > 1 ? 'es' : '' }}</strong>
+          <button class="b icon" type="button" title="Limpar seleção" @click="selSup = new Set()"><X :size="15" /></button>
+        </div>
+        <dl>
+          <div><dt>Valor atual</dt><dd class="bp-money">{{ brl(supCalc.atual) }}</dd></div>
+          <div><dt>Já pago</dt><dd class="bp-money">{{ brl(supCalc.pago) }}</dd></div>
+          <div><dt>Falta pagar</dt><dd class="bp-money">{{ brl(supCalc.falta) }}</dd></div>
+          <div>
+            <dt>Desde o 1º orçamento</dt>
+            <dd :class="['bp-money', supCalc.variacao < 0 ? 'down' : supCalc.variacao > 0 ? 'up' : '']">
+              {{ supCalc.variacao > 0 ? '+' : supCalc.variacao < 0 ? '−' : '' }}{{ brl(Math.abs(supCalc.variacao)) }}
+            </dd>
+          </div>
+          <div v-if="sum.teto"><dt>Do orçamento previsto</dt><dd class="bp-money">{{ pctOf(supCalc.atual, sum.teto) }}%</dd></div>
+        </dl>
+      </aside>
+      <aside v-else-if="tab === 'pagamentos' && payCalc.n" class="bp-calc" aria-live="polite">
+        <div class="bp-calc-head">
+          <strong>{{ payCalc.n }} parcela{{ payCalc.n > 1 ? 's' : '' }}</strong>
+          <button class="b icon" type="button" title="Limpar seleção" @click="selPay = new Set()"><X :size="15" /></button>
+        </div>
+        <dl>
+          <div><dt>Total</dt><dd class="bp-money">{{ brl(payCalc.total) }}</dd></div>
+          <div><dt>Já pagas</dt><dd class="bp-money">{{ brl(payCalc.pagas) }}</dd></div>
+          <div><dt>A pagar</dt><dd class="bp-money">{{ brl(payCalc.aPagar) }}</dd></div>
+        </dl>
+        <button v-if="payCalc.abertas" class="b gold" type="button" :disabled="bulkBusy" @click="markSelectedPaid">
+          <CircleCheck :size="15" /> {{ bulkBusy ? 'Salvando…' : `Marcar ${payCalc.abertas} como paga${payCalc.abertas > 1 ? 's' : ''}` }}
+        </button>
+      </aside>
     </Transition>
 
     <SupplierEditor v-if="editing" :supplier="editing" @close="editing = null" />
@@ -1067,6 +1200,129 @@ i.livre {
   font-variant-numeric: tabular-nums;
 }
 
+/* seleção para o cálculo */
+.bp.has-calc {
+  padding-bottom: 150px;
+}
+.bp-sup-row {
+  display: flex;
+  align-items: center;
+}
+.bp-sup-row .bp-sup-head {
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+}
+.bp-sel {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  align-self: stretch;
+  cursor: pointer;
+}
+.bp-sup-row .bp-sel {
+  padding-left: 8px;
+}
+.bp-sel input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: #6a84d0;
+  cursor: pointer;
+}
+.bp-sup.picked,
+.bp-pay li.picked {
+  border-color: color-mix(in srgb, #6a84d0 55%, transparent);
+  box-shadow: inset 3px 0 0 #6a84d0;
+}
+.bp-pay li .bp-sel {
+  width: 26px;
+  margin-right: -6px;
+}
+.bp-sel-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: -4px 2px 10px !important;
+  font-size: 12px;
+}
+.bp-sel-hint .bp-link,
+.bp-tool-note .bp-link {
+  margin: 0 0 0 6px;
+}
+.bp-group-sel {
+  margin: 0 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 400;
+}
+.bp-calc {
+  position: fixed;
+  left: calc(264px + 24px);
+  right: 24px;
+  bottom: 18px;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, #6a84d0 50%, transparent);
+  border-radius: 18px;
+  background: rgba(16, 25, 46, 0.96);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 24px 50px -18px rgba(0, 0, 0, 0.85);
+}
+.bp-calc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bp-calc-head strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a9b8ea;
+  white-space: nowrap;
+}
+.bp-calc dl {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 0;
+}
+.bp-calc dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.bp-calc dd {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.bp-calc dd.down {
+  color: var(--ok);
+}
+.bp-calc dd.up {
+  color: var(--wait);
+}
+.bp-calc-enter-active,
+.bp-calc-leave-active {
+  transition:
+    opacity 0.25s,
+    transform 0.35s var(--ease);
+}
+.bp-calc-enter-from,
+.bp-calc-leave-to {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
 /* orçamento previsto */
 .bp-plan {
   display: grid;
@@ -1094,6 +1350,47 @@ i.livre {
   }
   .bp-grid {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 900px) {
+  /* no celular o painel não tem barra lateral; a barra fica acima da navegação inferior */
+  .bp-calc {
+    left: 10px;
+    right: 10px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    gap: 10px 16px;
+    padding: 12px 14px;
+  }
+  .bp-calc dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 10px;
+    flex-basis: 100%;
+    order: 3;
+  }
+  .bp-calc dt {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bp-calc dd {
+    font-size: 0.92rem;
+  }
+  .bp-calc > .b {
+    padding: 8px 12px;
+  }
+  .bp-calc-head {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .bp-calc > .b {
+    order: 4;
+    width: 100%;
+    justify-content: center;
+  }
+  .bp.has-calc {
+    padding-bottom: 230px;
   }
 }
 @media (max-width: 680px) {

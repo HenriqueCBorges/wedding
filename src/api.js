@@ -322,3 +322,10 @@ export async function saveBudget(budget) {
   for (const [k, v] of Object.entries(budget.previsto || {})) if (k.trim() && Number(v) > 0) previsto[k.trim()] = money(v);
   await fs.setDoc(fs.doc(d, 'admin', 'orcamento'), { teto: money(budget.teto), previsto });
 }
+// marca/desmarca várias parcelas do mesmo fornecedor numa gravação só
+export async function setInstallmentsPaid(supplier, ids, pago, pagoEm) {
+  const { db: d, fs } = await db();
+  const set = new Set(ids);
+  const parcelas = supplier.parcelas.map((p) => (set.has(p.id) ? { ...p, pago, pagoEm: pago ? pagoEm : '' } : p));
+  await fs.updateDoc(fs.doc(d, 'fornecedores', supplier.id), { parcelas, atualizadoEm: fs.serverTimestamp() });
+}
