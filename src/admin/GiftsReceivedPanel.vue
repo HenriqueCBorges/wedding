@@ -121,17 +121,17 @@ const fmtDate = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', mont
         <div class="gr-kpis">
           <article class="card gr-kpi rise" style="--i: 0">
             <span class="gr-ic gold"><HandCoins :size="18" /></span>
-            <strong class="serif">{{ formatPrice(total) }}</strong>
+            <strong class="num">{{ formatPrice(total) }}</strong>
             <span>arrecadado</span>
           </article>
           <article class="card gr-kpi rise" style="--i: 1">
             <span class="gr-ic accent"><Gift :size="18" /></span>
-            <strong class="serif">{{ gifts.length }}</strong>
+            <strong class="num">{{ gifts.length }}</strong>
             <span>presentes registrados</span>
           </article>
           <article class="card gr-kpi rise" style="--i: 2">
             <span class="gr-ic wait"><MailCheck :size="18" /></span>
-            <strong class="serif">{{ toThank }}</strong>
+            <strong class="num">{{ toThank }}</strong>
             <span>a agradecer</span>
           </article>
           <article class="card gr-kpi gr-top rise" style="--i: 3">
@@ -179,7 +179,7 @@ const fmtDate = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', mont
               <small>{{ g.presente || 'Presente' }}<template v-if="g.obs"> · {{ g.obs }}</template></small>
             </div>
             <time class="muted">{{ fmtDate(g.data) }}</time>
-            <b class="gr-value serif">{{ formatPrice(g.valor) }}</b>
+            <b class="gr-value num">{{ formatPrice(g.valor) }}</b>
             <div class="gr-actions">
               <button class="b icon" type="button" title="Editar" @click="openEdit(g)"><Pencil :size="14" /></button>
               <button class="b icon danger" type="button" title="Excluir" @click="remove(g)"><Trash2 :size="14" /></button>
@@ -368,7 +368,7 @@ const fmtDate = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', mont
 .gr-value {
   min-width: 100px;
   font-size: 1.15rem;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--gold);
   text-align: right;
 }

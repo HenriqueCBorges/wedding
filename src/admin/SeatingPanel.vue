@@ -456,7 +456,7 @@ function exportCsv() {
                 Cadeiras
                 <div class="sp-stepper">
                   <button class="b icon" type="button" aria-label="Menos uma cadeira" @click="stepSeats(-1)"><Minus :size="16" /></button>
-                  <strong class="serif">{{ tableEditor.cadeiras }}</strong>
+                  <strong class="num">{{ tableEditor.cadeiras }}</strong>
                   <button class="b icon" type="button" aria-label="Mais uma cadeira" @click="stepSeats(1)"><Plus :size="16" /></button>
                 </div>
               </div>
@@ -970,8 +970,8 @@ function exportCsv() {
 }
 .sp-stepper strong {
   min-width: 40px;
-  font-size: 2rem;
-  font-weight: 400;
+  font-size: 1.7rem;
+  font-weight: 600;
   color: var(--text);
   text-align: center;
 }

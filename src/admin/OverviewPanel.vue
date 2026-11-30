@@ -174,7 +174,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
       <div class="ov-count card">
         <CalendarHeart :size="20" />
         <div>
-          <strong class="serif">{{ days }}</strong>
+          <strong class="num">{{ days }}</strong>
           <span>dias para o grande dia</span>
         </div>
       </div>
@@ -183,7 +183,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
     <div class="ov-kpis">
       <article v-for="(k, i) in kpis" :key="k.key" :class="['card ov-kpi rise', k.tone]" :style="{ '--i': i }">
         <span class="ov-kpi-icon"><component :is="k.icon" :size="18" /></span>
-        <strong class="serif">{{ shown[k.key] }}</strong>
+        <strong class="num">{{ shown[k.key] }}</strong>
         <span class="ov-kpi-label">{{ k.label }}</span>
         <small>{{ k.sub }}</small>
       </article>
@@ -212,7 +212,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
             />
           </svg>
           <div class="ov-donut-center">
-            <strong class="serif">{{ total ? Math.round((sim / total) * 100) : 0 }}%</strong>
+            <strong class="num">{{ total ? Math.round((sim / total) * 100) : 0 }}%</strong>
             <span>confirmados</span>
           </div>
         </div>
@@ -237,7 +237,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
           <div class="ov-bar"><i :style="{ width: drawn ? s.pct + '%' : '0%' }"></i></div>
         </div>
         <div class="ov-unseated">
-          <strong class="serif">{{ total - seated }}</strong>
+          <strong class="num">{{ total - seated }}</strong>
           <span>convidado(s) ainda sem lugar</span>
         </div>
       </article>
@@ -252,7 +252,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
               <strong>{{ t.short }}</strong>
               <small>{{ t.ok }} confirmado(s)</small>
             </div>
-            <b class="serif">{{ t.n }}</b>
+            <b class="num">{{ t.n }}</b>
           </li>
         </ul>
         <p class="muted ov-hint">Marque as tags de cada pessoa em <b>Convidados</b>.</p>
@@ -287,11 +287,11 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
         <div class="ov-mini">
           <button type="button" @click="go('presentes')">
             <HandCoins :size="18" />
-            <span><strong class="serif">{{ formatPrice(giftsTotal) }}</strong><small>em presentes · {{ toThank }} a agradecer</small></span>
+            <span><strong class="num">{{ formatPrice(giftsTotal) }}</strong><small>em presentes · {{ toThank }} a agradecer</small></span>
           </button>
           <button type="button" @click="go('convidados')">
             <BellRing :size="18" />
-            <span><strong class="serif">{{ noAnswer }}</strong><small>convite(s) sem resposta — lembrar pelo WhatsApp</small></span>
+            <span><strong class="num">{{ noAnswer }}</strong><small>convite(s) sem resposta — lembrar pelo WhatsApp</small></span>
           </button>
         </div>
       </article>
@@ -612,7 +612,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
 .ov-tags b {
   margin-left: auto;
   font-size: 1.5rem;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--c);
 }
 .ov-hint {
@@ -770,7 +770,7 @@ const days = computed(() => Math.max(0, Math.ceil((Date.UTC(2027, 7, 22, 18, 30)
 .ov-mini strong {
   display: block;
   font-size: 1.3rem;
-  font-weight: 400;
+  font-weight: 600;
   color: var(--text);
 }
 .ov-mini small {

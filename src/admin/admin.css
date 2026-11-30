@@ -57,6 +57,13 @@
 .adm .serif {
   font-family: var(--serif);
 }
+/* números e valores: sans, mais legíveis que o serifado fino */
+.adm .num {
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ---------- Superfícies ---------- */
 .adm .card {
@@ -418,4 +425,7 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+.adm td.num {
+  font-weight: 500;
 }
